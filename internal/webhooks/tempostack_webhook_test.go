@@ -2573,8 +2573,8 @@ func TestValidatorObservabilityTracingConfig(t *testing.T) {
 
 	for _, tc := range tt {
 		t.Run(tc.name, func(t *testing.T) {
-			v := &validator{ctrlConfig: tc.ctrlConfig}
-			assert.Equal(t, tc.expected, v.validateObservability(tc.input))
+			v := &validator{ctrlConfig: tc.ctrlConfig, client: &sarRecorder{allowed: true}}
+			assert.Equal(t, tc.expected, v.validateObservability(newAdmissionContext(), tc.input))
 		})
 	}
 }
@@ -2668,8 +2668,8 @@ func TestValidatorObservabilityGrafana(t *testing.T) {
 
 	for _, tc := range tt {
 		t.Run(tc.name, func(t *testing.T) {
-			v := &validator{ctrlConfig: tc.ctrlConfig}
-			assert.Equal(t, tc.expected, v.validateObservability(tc.input))
+			v := &validator{ctrlConfig: tc.ctrlConfig, client: &sarRecorder{allowed: true}}
+			assert.Equal(t, tc.expected, v.validateObservability(newAdmissionContext(), tc.input))
 		})
 	}
 }

@@ -519,7 +519,7 @@ func (v *validator) validateGateway(ctx context.Context, tempo v1alpha1.TempoSta
 	return nil, nil
 }
 
-func (v *validator) validateObservability(tempo v1alpha1.TempoStack) field.ErrorList {
+func (v *validator) validateObservability(ctx context.Context, tempo v1alpha1.TempoStack) field.ErrorList {
 	observabilityBase := field.NewPath("spec").Child("observability")
 
 	metricsBase := observabilityBase.Child("metrics")
@@ -582,6 +582,16 @@ func (v *validator) validateObservability(tempo v1alpha1.TempoStack) field.Error
 			tempo.Spec.Observability.Grafana.CreateDatasource,
 			"creating a data source for Tempo is not support if the gateway is enabled",
 		)}
+	}
+
+	if tempo.Spec.Observability.Grafana.CreateDatasource {
+		err := validateGrafanaDatasourcePermission(ctx, v.client, tempo.Namespace)
+		if err != nil {
+			return field.ErrorList{field.Forbidden(
+				grafanaBase.Child("createDatasource"),
+				fmt.Sprintf("Cannot create a data source for Tempo: %v", err),
+			)}
+		}
 	}
 
 	return nil
@@ -717,7 +727,7 @@ func (v *validator) validate(ctx context.Context, tempo *v1alpha1.TempoStack) (a
 	allWarnings = append(allWarnings, v.validateJaegerQueryDeprecation(*tempo)...)
 	addValidationResults(v.validateGateway(ctx, *tempo))
 	allErrors = append(allErrors, v.validateTenantConfigs(*tempo)...)
-	allErrors = append(allErrors, v.validateObservability(*tempo)...)
+	allErrors = append(allErrors, v.validateObservability(ctx, *tempo)...)
 	allErrors = append(allErrors, v.validateDeprecatedFields(*tempo)...)
 	allErrors = append(allErrors, v.validateReceiverTLS(*tempo)...)
 	allErrors = append(allErrors, v.validateMetricsGenerator(*tempo)...)
