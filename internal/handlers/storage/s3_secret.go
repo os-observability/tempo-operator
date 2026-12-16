@@ -80,9 +80,15 @@ func validateS3Secret(storageSecret corev1.Secret, path *field.Path, credentialM
 		}
 		return allErrs
 	case v1alpha1.CredentialModeToken:
-		return ensureNotEmpty(storageSecret, s3ShortLivedFields, path)
+		var allErrs field.ErrorList
+		allErrs = append(allErrs, ensureNotEmpty(storageSecret, s3ShortLivedFields, path)...)
+		allErrs = append(allErrs, validateS3BucketName(storageSecret, path)...)
+		return allErrs
 	case v1alpha1.CredentialModeTokenCCO:
-		return ensureNotEmpty(storageSecret, s3CCOShortLivedFields, path)
+		var allErrs field.ErrorList
+		allErrs = append(allErrs, ensureNotEmpty(storageSecret, s3CCOShortLivedFields, path)...)
+		allErrs = append(allErrs, validateS3BucketName(storageSecret, path)...)
+		return allErrs
 	}
 
 	return field.ErrorList{}
@@ -119,4 +125,33 @@ func getS3Params(storageSecret corev1.Secret, path *field.Path, mode v1alpha1.Cr
 		Bucket: string(storageSecret.Data["bucket"]),
 		Region: string(storageSecret.Data["region"]),
 	}, nil
+}
+
+// validateS3BucketName ensures the "bucket" field of a storage secret holding short lived
+// credentials is a valid AWS S3 bucket name.
+//
+// Besides catching a typo early, this guarantees the bucket name cannot widen the IAM policy it
+// ends up in: in the token-cco credential mode the operator interpolates it into the resource ARN
+// of the CredentialsRequest, where a name such as "*" would request permissions on every bucket
+// of the AWS account.
+//
+// Only the short lived credential modes are checked, they are AWS by definition. The static mode
+// keeps its more lenient validation, it is also used with S3 compatible storage which does not
+// necessarily follow the naming rules of AWS.
+func validateS3BucketName(storageSecret corev1.Secret, path *field.Path) field.ErrorList {
+	bucket, ok := storageSecret.Data["bucket"]
+	// An absent or empty bucket is reported by ensureNotEmpty.
+	if !ok || len(bucket) == 0 {
+		return nil
+	}
+
+	if !manifestutils.IsValidS3BucketName(string(bucket)) {
+		return field.ErrorList{field.Invalid(
+			path,
+			storageSecret.Name,
+			"\"bucket\" field of storage secret must be a valid S3 bucket name: 3 to 63 lowercase letters, digits, dots and hyphens, starting and ending with a letter or a digit",
+		)}
+	}
+
+	return nil
 }
